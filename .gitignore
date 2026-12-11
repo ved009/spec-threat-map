@@ -1,0 +1,17 @@
+# SDTM runs produce reports and (in Phase 4) live evidence — never commit evidence
+# that may contain creds, sessions, tokens or captured traffic.
+evidence/
+*.session
+*.har
+*.creds
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor / OS
+.DS_Store
+*.swp

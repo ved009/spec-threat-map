@@ -1,0 +1,74 @@
+{
+  "_comment": "Synthetic, fictional example for a 'Demo Notes API'. It exists only to show the shape of an SDTM invariant-model and to let `emit` run end-to-end. It is NOT a real finding against any project.",
+  "project": { "name": "Demo Notes API", "description": "Fictional multi-tenant notes service used to demonstrate the SDTM -> ThreatSpec/OTM emit format." },
+  "threatspec": { "version": "0.1", "profiles": ["stride"] },
+  "actors": [
+    { "id": "actor.user", "name": "Authenticated user", "trust": "authenticated", "description": "Owns notes in a single tenant." },
+    { "id": "actor.attacker", "name": "Cross-tenant attacker", "trust": "authenticated", "description": "A valid user of another tenant." }
+  ],
+  "trustZones": [
+    { "id": "tz.api", "name": "API tier", "description": "Request-scoped application handlers.", "trustRating": 60 }
+  ],
+  "assets": [
+    { "id": "asset.note", "name": "Note", "classification": "confidential", "owner": "actor.user" },
+    { "id": "asset.share-token", "name": "Share token", "classification": "secret", "owner": "actor.user" }
+  ],
+  "sources": [
+    { "path": "specs/001-notes/spec.md" }
+  ],
+  "invariants": [
+    {
+      "key": "owner-only-read",
+      "sr": "SR-001",
+      "clause": "001-FR-004",
+      "statement": "A note MUST be readable only by its owner; a request from any other principal MUST be denied.",
+      "control": "Owner-scoped query on every note read path",
+      "acceptance": "given a note owned by user A, when user B requests it, then 403/404",
+      "priority": "P1",
+      "kind": "preventive",
+      "threat": {
+        "name": "Cross-tenant note disclosure",
+        "categories": ["Information Disclosure"],
+        "cwes": ["CWE-639"],
+        "severity": "high",
+        "likelihood": 40,
+        "impact": 80,
+        "actor": "actor.attacker",
+        "assets": ["asset.note"]
+      },
+      "conformance": {
+        "verdict": "enforced",
+        "confidence": "code-confirmed",
+        "evidence": "handlers/notes.py:88 get_queryset().for_user(request.user)",
+        "note": "Base queryset is owner-scoped; the list/detail/search paths all go through it."
+      }
+    },
+    {
+      "key": "single-use-share-token",
+      "sr": "SR-002",
+      "clause": "001-FR-011",
+      "statement": "A share token MUST be single-use: once redeemed it MUST NOT grant access again.",
+      "control": "Mark token redeemed and reject already-redeemed tokens on every redemption path",
+      "acceptance": "given a redeemed token, when it is presented again, then access is denied",
+      "priority": "P1",
+      "kind": "preventive",
+      "threat": {
+        "name": "Share-token replay",
+        "categories": ["Elevation of Privilege"],
+        "cwes": ["CWE-367", "CWE-294"],
+        "severity": "medium",
+        "likelihood": 55,
+        "impact": 60,
+        "actor": "actor.attacker",
+        "assets": ["asset.share-token"],
+        "technique": "Replay the redemption request before the redeemed flag is checked"
+      },
+      "conformance": {
+        "verdict": "divergence",
+        "confidence": "code-confirmed",
+        "evidence": "handlers/share.py:52 redeem() sets redeemed=true but never checks it on the network path",
+        "note": "The local redemption path checks `redeemed`; the network path does not -> replay re-grants access. Classic partial-enforcement (guard present at one call site, missing at another)."
+      }
+    }
+  ]
+}

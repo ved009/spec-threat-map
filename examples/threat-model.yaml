@@ -1,0 +1,128 @@
+otmVersion: 0.2.0
+project:
+  name: Demo Notes API
+  description: Fictional multi-tenant notes service used to demonstrate the SDTM -> ThreatSpec/OTM emit format.
+threatspec:
+  version: '0.1'
+  generated: '2026-12-11T04:01:48Z'
+  profiles:
+  - stride
+  actors:
+  - id: actor.user
+    name: Authenticated user
+    trust: authenticated
+    description: Owns notes in a single tenant.
+  - id: actor.attacker
+    name: Cross-tenant attacker
+    trust: authenticated
+    description: A valid user of another tenant.
+trustZones:
+- id: tz.api
+  name: API tier
+  description: Request-scoped application handlers.
+  risk:
+    trustRating: 60
+assets:
+- id: asset.note
+  name: Note
+  attributes:
+    classification: confidential
+    owner: actor.user
+- id: asset.share-token
+  name: Share token
+  attributes:
+    classification: secret
+    owner: actor.user
+threats:
+- id: threat.owner-only-read
+  name: Cross-tenant note disclosure
+  categories:
+  - Information Disclosure
+  cwes:
+  - CWE-639
+  risk:
+    likelihood: 40
+    impact: 80
+  attributes:
+    status: mitigated
+    severity: high
+    actor: actor.attacker
+    assets:
+    - asset.note
+    source: 001-FR-004
+    notes: Base queryset is owner-scoped; the list/detail/search paths all go through it.
+- id: threat.single-use-share-token
+  name: Share-token replay
+  categories:
+  - Elevation of Privilege
+  cwes:
+  - CWE-367
+  - CWE-294
+  risk:
+    likelihood: 55
+    impact: 60
+  attributes:
+    status: open
+    severity: medium
+    actor: actor.attacker
+    assets:
+    - asset.share-token
+    technique: Replay the redemption request before the redeemed flag is checked
+    source: 001-FR-011
+    notes: The local redemption path checks `redeemed`; the network path does not -> replay re-grants access. Classic
+      partial-enforcement (guard present at one call site, missing at another).
+mitigations:
+- id: mitigation.owner-only-read
+  name: Owner-scoped query on every note read path
+  attributes:
+    threats:
+    - threat.owner-only-read
+    kind: preventive
+    requirements:
+    - SR-001
+    status: verified
+- id: mitigation.single-use-share-token
+  name: Mark token redeemed and reject already-redeemed tokens on every redemption path
+  attributes:
+    threats:
+    - threat.single-use-share-token
+    kind: preventive
+    requirements:
+    - SR-002
+    status: rejected
+requirements:
+- id: SR-001
+  statement: A note MUST be readable only by its owner; a request from any other principal MUST be denied.
+  priority: P1
+  mitigations:
+  - mitigation.owner-only-read
+  acceptance: given a note owned by user A, when user B requests it, then 403/404
+  method: review
+  evidence:
+  - handlers/notes.py:88 get_queryset().for_user(request.user)
+- id: SR-002
+  statement: 'A share token MUST be single-use: once redeemed it MUST NOT grant access again.'
+  priority: P1
+  mitigations:
+  - mitigation.single-use-share-token
+  acceptance: given a redeemed token, when it is presented again, then access is denied
+  method: review
+  evidence:
+  - handlers/share.py:52 redeem() sets redeemed=true but never checks it on the network path
+verification:
+- id: verification.owner-only-read
+  requirement: SR-001
+  method: review
+  evidence: handlers/notes.py:88 get_queryset().for_user(request.user)
+  result: pass
+  verdict: verified
+  justification: Base queryset is owner-scoped; the list/detail/search paths all go through it.
+- id: verification.single-use-share-token
+  requirement: SR-002
+  method: review
+  evidence: handlers/share.py:52 redeem() sets redeemed=true but never checks it on the network path
+  result: fail
+  verdict: missing
+  justification: The local redemption path checks `redeemed`; the network path does not -> replay re-grants access.
+    Classic partial-enforcement (guard present at one call site, missing at another).
+decisions: []

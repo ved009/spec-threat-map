@@ -1,0 +1,4 @@
+# Runtime deps for scripts/sdtm_threatmodel.py
+PyYAML>=6.0
+# Optional: enables `emit --schema <schema.json>` validation. Safe to omit.
+jsonschema>=4.0
